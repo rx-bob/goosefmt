@@ -143,6 +143,20 @@ fn is_unary(tokens: lexer::Token[:], index: i64) -> bool {
     return is_unary_context(tokens, index);
 }
 
+fn continuation_operator(tokens: lexer::Token[:], index: i64, generic: bool[:], squares: i64) -> bool {
+    return index >= 0 && !generic[index] && is_binary_operator(tokens[index].text)
+        && !is_unary(tokens, index) && !is_array_bound(tokens, index, squares)
+        && !(tokens[index].text == "&" && is_type_reference(tokens, index));
+}
+
+fn operator_continuation(tokens: lexer::Token[:], first: i64, generic: bool[:], squares: i64) -> bool {
+    if first >= tokens.len || tokens[first].kind == lexer::NEWLINE {
+        return false;
+    }
+    return continuation_operator(tokens, first, generic, squares)
+        || continuation_operator(tokens, previous_significant(tokens, first), generic, squares);
+}
+
 fn function_declaration_breaks(tokens: lexer::Token[:]) -> bool[>..] {
     return function_declaration_breaks_all(tokens);
 }
@@ -198,7 +212,7 @@ recursive fn inline_block_end(tokens: lexer::Token[:], open: i64, compact_empty:
     return -1;
 }
 
-fn write_source_newline(w: Writer&, tokens: lexer::Token[:], i: i64) {
+fn write_source_newline(w: Writer&, tokens: lexer::Token[:], i: i64, generic: bool[:]) {
     let token = tokens[i];
     if token.kind == lexer::NEWLINE {
         w.source_newlines += 1;
@@ -210,11 +224,7 @@ fn write_source_newline(w: Writer&, tokens: lexer::Token[:], i: i64) {
         } else if w.source_newlines >= 2 {
             blank_line(w);
         }
-        let next = next_significant(tokens, i + 1);
-        if next < tokens.len && is_binary_operator(tokens[next].text)
-            && !is_unary(tokens, next) && !is_array_bound(tokens, next, w.square_depth) {
-            w.extra_indent = true;
-        }
+        w.extra_indent = operator_continuation(tokens, i + 1, generic, w.square_depth);
     }
 }
 
@@ -408,7 +418,7 @@ fn format_source(source: const u8[:], config: FormatConfig) -> u8[>..] {
             blank_line(w);
         }
         if tokens[i].kind == lexer::NEWLINE {
-            write_source_newline(w, tokens, i);
+            write_source_newline(w, tokens, i, marks);
             continue;
         }
         w.source_newlines = 0;

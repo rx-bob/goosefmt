@@ -11,13 +11,19 @@ struct LineState {
     line_number: i64,
 }
 
-fn expected_line_indent(tokens: lexer::Token[:], state: LineState&) -> i64, bool {
+fn expected_line_indent(tokens: lexer::Token[:], generic: bool[:], state: LineState&) -> i64, bool {
     let index = state.token_index;
     if index >= tokens.len || tokens[index].line != state.line_number {
         return 0, false;
     }
     let text = tokens[index].text;
-    let extra = binary_operator(text) && !unary(tokens, index);
+    var squares: i64 = 0;
+    for i in state.nesting.count {
+        if state.nesting.delimiters[i] == '[' {
+            squares += 1;
+        }
+    }
+    let extra = formatter::operator_continuation(tokens, index, generic, squares);
     return formatter::indent_level(state.nesting, text[0], extra), extra;
 }
 
@@ -38,7 +44,8 @@ fn check_indent(
     }
 }
 
-fn lint_lines(source: const u8[:], tokens: lexer::Token[:], options: config::Options, issues: Issue[>..]&) {
+fn lint_lines(source: const u8[:], tokens: lexer::Token[:], generic: bool[:],
+    options: config::Options, issues: Issue[>..]&) {
     let lines = split(source, '\n');
     let protected = protected_lines(tokens, lines.len);
     let long_literals = long_literal_lines(tokens, lines.len, options.max_line_length);
@@ -57,7 +64,7 @@ fn lint_lines(source: const u8[:], tokens: lexer::Token[:], options: config::Opt
             && !protected[i] && !long_literals[i] {
             add(issues, i + 1, options.max_line_length + 1, 6);
         }
-        let expected, continued = expected_line_indent(tokens, state);
+        let expected, continued = expected_line_indent(tokens, generic, state);
         if options.lint_indentation && trim(line).len > 0 && !protected[i] {
             check_indent(line, expected, state.line_number, options, issues);
         }

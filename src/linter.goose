@@ -227,7 +227,7 @@ fn lint(source: const u8[:], options: config::Options) -> Issue[>..] {
     let tokens = lexer::lex(source);
     let generic = generic_angle_tokens(tokens);
     var issues: Issue[>..] = [];
-    lint_lines(source, tokens, options, issues);
+    lint_lines(source, tokens, generic, options, issues);
     var depth = nesting();
     for i in tokens.len {
         if options.lint_file_summary_only {
