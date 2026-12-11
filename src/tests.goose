@@ -105,6 +105,26 @@ fn test_loop_bindings() {
     expect_fragment("fn f(){for &client,\ni in srv.clients{use(&client,i);}}", "for &client,\n    i in srv.clients");
 }
 
+fn test_braces_in_arguments() {
+    let expected = "fn f() {\n    srv.clients.push(Client {\n        active: true,\n        fd: fd,\n        ..\n    });\n}\n";
+    expect_format("fn f() {\n    srv.clients.push(Client {active:true,fd:fd,..});\n}\n", expected);
+    expect_rule(expected, 1, 0);
+    expect_rule("fn f() {\n    push(Client {\n        active: true\n        });\n}\n", 1, 1);
+
+    let wrapped = "fn f() {\n    push(\n        Client {\n            meta: Meta {\n                fd: fd\n            },\n            active: true\n        }\n    );\n}\n";
+    expect_format("fn f() {\n    push(\nClient {meta:Meta{fd:fd},active:true}\n);\n}\n", wrapped);
+    expect_rule(wrapped, 1, 0);
+}
+
+fn test_continued_block_headers() {
+    let guard_body = "fn f() {\n    guard !valid(a)\n        && !valid(b) else {\n            report();\n            return;\n    }\n}\n";
+    expect_format("fn f(){\nguard !valid(a)\n&& !valid(b) else{report();return;}\n}", guard_body);
+    expect_rule(guard_body, 1, 0);
+    let if_body = "fn f() {\n    if (a\n        && b) {\n            work();\n    }\n}\n";
+    expect_format("fn f(){\nif (a\n&& b) {\nwork();\n}\n}", if_body);
+    expect_rule(if_body, 1, 0);
+}
+
 fn test_references_and_angles() {
     expect_fragment("fn f(){for & x in xs {use(& d.slots[i].val);}}", "for &x in xs {");
     expect_fragment("fn f(){use(& d.slots[i].val);}", "use(&d.slots[i].val);");
@@ -306,7 +326,7 @@ fn test_2026_6_syntax() {
         "coro fn f(n: i64) -> i64 yield i64 resume i64 {\n    let s = yield n;\n    return s;\n}\n");
     expect_format("coro fn g(n: i64)yield i64 {yield n * n;}", "coro fn g(n: i64) yield i64 {\n    yield n * n;\n}\n");
     expect_fragment("fn f(){let ev=yield (Wait.Writable{fd:1}) as (Ready, Hangup);}",
-        "yield (Wait.Writable {\n            fd: 1\n        }) as (Ready, Hangup)");
+        "yield (Wait.Writable {\n        fd: 1\n    }) as (Ready, Hangup)");
     expect_fragment("fn f(){let n=(x + 1) as i64;}", "(x + 1) as i64");
     expect_fragment("fn f(){let q=x as(u32 in nodes);}", "x as (u32 in nodes)");
     expect_format("fn f(){assert !x;assert(!x);}", "fn f() {\n    assert !x;\n    assert(!x);\n}\n");
@@ -341,6 +361,8 @@ fn test_corpus_file(path: const u8[:]) {
 fn main() {
     test_statement_blocks();
     test_loop_bindings();
+    test_braces_in_arguments();
+    test_continued_block_headers();
     test_references_and_angles();
     test_modifiers();
     test_imports();

@@ -11,7 +11,8 @@ struct FormatConfig {
 }
 
 struct Writer {
-    indent: i64,
+    line_indent: i64,
+    nesting: Indentation,
     indent_width: i64,
     previous_index: i64,
     source_newlines: i64,
@@ -19,18 +20,18 @@ struct Writer {
     generic_end: i64,
     generic_delimiter_count: i64,
     loop_binding_comma: i64,
-    delimiter_count: i64,
-    delimiters: u8[256],
     block_contexts: i32[256],
     line_start: bool,
     pending_space: bool,
     extra_indent: bool,
+    continued_line: bool,
     output: u8[>..],
 }
 
 fn writer(config: FormatConfig) -> Writer {
     return Writer {
-        indent: 0,
+        line_indent: 0,
+        nesting: Indentation {},
         indent_width: config.indent_width,
         previous_index: -1,
         source_newlines: 0,
@@ -38,12 +39,11 @@ fn writer(config: FormatConfig) -> Writer {
         generic_end: -1,
         generic_delimiter_count: 0,
         loop_binding_comma: -1,
-        delimiter_count: 0,
-        delimiters: [0; 256],
         block_contexts: [0; 256],
         line_start: true,
         pending_space: false,
         extra_indent: false,
+        continued_line: false,
         output: [],
     };
 }
@@ -54,22 +54,13 @@ fn spaces(w: Writer&, count: i64) {
     }
 }
 
-fn ensure_indent(w: Writer&) {
+fn ensure_indent(w: Writer&, first: u8) {
     if !w.line_start {
         return;
     }
-    var continuation = false;
-    for i in w.delimiter_count {
-        if w.delimiters[i] == '(' || w.delimiters[i] == '[' {
-            continuation = true;
-        }
-    }
-    let levels = w.indent + (if continuation || w.extra_indent {
-            1
-        } else {
-            0
-        });
-    spaces(w, levels * w.indent_width);
+    w.line_indent = indent_level(w.nesting, first, w.extra_indent);
+    w.continued_line = w.extra_indent;
+    spaces(w, w.line_indent * w.indent_width);
     w.line_start = false;
     w.extra_indent = false;
 }
@@ -83,7 +74,7 @@ fn write_raw(w: Writer&, text: const u8[:]) {
     }
     w.pending_space = false;
     if text[0] != '\n' && text[0] != '\r' {
-        ensure_indent(w);
+        ensure_indent(w, text[0]);
     }
     w.output.append(text);
     let last = text[text.len - 1];
@@ -123,16 +114,10 @@ fn blank_line(w: Writer&) {
 }
 
 fn push_delimiter(w: Writer&, delimiter: u8, context: i32) {
-    if w.delimiter_count < w.delimiters.len {
-        w.delimiters[w.delimiter_count] = delimiter;
-        w.block_contexts[w.delimiter_count] = context;
-        w.delimiter_count += 1;
-    }
-}
-
-fn pop_delimiter(w: Writer&) {
-    if w.delimiter_count > 0 {
-        w.delimiter_count -= 1;
+    if w.nesting.count < w.block_contexts.len {
+        w.block_contexts[w.nesting.count] = context;
+        let closing = closing_block_indent(w.nesting, context, w.line_indent, w.continued_line);
+        advance_indentation(w.nesting, delimiter, w.line_indent, closing);
     }
 }
 
@@ -157,7 +142,7 @@ fn function_declaration_breaks(tokens: lexer::Token[:]) -> bool[>..] {
 }
 
 fn in_generic_arguments(w: Writer&, index: i64) -> bool {
-    return index < w.generic_end && w.delimiter_count == w.generic_delimiter_count;
+    return index < w.generic_end && w.nesting.count == w.generic_delimiter_count;
 }
 
 fn write_source_newline(w: Writer&, tokens: lexer::Token[:], i: i64) {
@@ -187,7 +172,6 @@ fn write_brace(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
             space(w);
         }
         write_char(w, '{');
-        w.indent += 1;
         push_delimiter(w, '{', block_context(tokens, i));
         newline(w);
         return true;
@@ -197,13 +181,8 @@ fn write_brace(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
         if !w.line_start {
             newline(w);
         }
-        if w.indent > 0 {
-            w.indent -= 1;
-        }
-        if w.delimiter_count > 0 && w.delimiters[w.delimiter_count - 1] == '{' {
-            pop_delimiter(w);
-        }
         write_char(w, '}');
+        advance_indentation(w.nesting, '}', w.line_indent);
         let next = next_significant(tokens, i + 1);
         if !has_trailing_comment(tokens, i) && (next >= tokens.len
             || (tokens[next].text != "else" && tokens[next].text != ";"
@@ -234,8 +213,8 @@ fn write_delimiter(w: Writer&, tokens: lexer::Token[:], i: i64, marks: bool[:]) 
     }
 
     if token.text == ")" || token.text == "]" {
-        pop_delimiter(w);
         write_raw(w, token.text);
+        advance_indentation(w.nesting, token.text[0], w.line_indent);
         if token.text == "]" && w.square_depth > 0 {
             w.square_depth -= 1;
         }
@@ -248,7 +227,7 @@ fn write_separator(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
     let token = tokens[i];
     if token.text == ";" {
         write_char(w, ';');
-        if w.delimiter_count > 0 && w.delimiters[w.delimiter_count - 1] == '[' {
+        if w.nesting.count > 0 && w.nesting.delimiters[w.nesting.count - 1] == '[' {
             space(w);
         } else if !has_trailing_comment(tokens, i) {
             newline(w);
@@ -258,8 +237,8 @@ fn write_separator(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
 
     if token.text == "," {
         write_char(w, ',');
-        let top = w.delimiter_count - 1;
-        let in_layout_block = top >= 0 && w.delimiters[top] == '{'
+        let top = w.nesting.count - 1;
+        let in_layout_block = top >= 0 && w.nesting.delimiters[top] == '{'
             && w.block_contexts[top] == BLOCK_LAYOUT;
         if in_layout_block && !in_generic_arguments(w, i) && i != w.loop_binding_comma
             && !has_trailing_comment(tokens, i) {
@@ -272,7 +251,7 @@ fn write_separator(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
 
     if token.text == ":" {
         write_char(w, ':');
-        if w.delimiter_count == 0 || w.delimiters[w.delimiter_count - 1] != '[' {
+        if w.nesting.count == 0 || w.nesting.delimiters[w.nesting.count - 1] != '[' {
             space(w);
         }
         return true;
@@ -313,7 +292,7 @@ fn write_token(w: Writer&, tokens: lexer::Token[:], i: i64, marks: bool[:]) {
     if marks[i] {
         if token.text == "<" && i > w.generic_end {
             w.generic_end = generic_close(tokens, i);
-            w.generic_delimiter_count = w.delimiter_count;
+            w.generic_delimiter_count = w.nesting.count;
         }
         if needs_space(tokens, w.previous_index, i, marks) {
             space(w);

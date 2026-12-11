@@ -6,13 +6,23 @@ import formatter;
 import lexer;
 
 struct LineState {
-    depth: Nesting,
+    nesting: formatter::Indentation,
     token_index: i64,
     line_number: i64,
 }
 
+fn expected_line_indent(tokens: lexer::Token[:], state: LineState&) -> i64, bool {
+    let index = state.token_index;
+    if index >= tokens.len || tokens[index].line != state.line_number {
+        return 0, false;
+    }
+    let text = tokens[index].text;
+    let extra = binary_operator(text) && !unary(tokens, index);
+    return formatter::indent_level(state.nesting, text[0], extra), extra;
+}
+
 fn check_indent(
-    line: const u8[:], tokens: lexer::Token[:], state: LineState,
+    line: const u8[:], expected: i64, line_number: i64,
     options: config::Options, issues: Issue[>..]&
 ) {
     var actual: i64 = 0;
@@ -23,30 +33,8 @@ fn check_indent(
         }
         actual += 1;
     }
-    var expected_depth = state.depth.braces;
-    if line[actual] == '}' && expected_depth > 0 {
-        expected_depth -= 1;
-    }
-    let parens = state.depth.parens;
-    let squares = state.depth.squares;
-    var continuation = parens > 0 || squares > 0;
-    if line[actual] == ')' {
-        continuation = parens > 1 || squares > 0;
-    }
-    if line[actual] == ']' {
-        continuation = parens > 0 || squares > 1;
-    }
-    if continuation {
-        expected_depth += 1;
-    }
-    let index = state.token_index;
-    if index < tokens.len && tokens[index].line == state.line_number
-        && binary_operator(tokens[index].text) && !unary(tokens, index)
-        && parens == 0 && squares == 0 {
-        expected_depth += 1;
-    }
-    if has_tab || actual != expected_depth * options.indent_width {
-        add(issues, state.line_number, 1, 1);
+    if has_tab || actual != expected * options.indent_width {
+        add(issues, line_number, 1, 1);
     }
 }
 
@@ -55,7 +43,7 @@ fn lint_lines(source: const u8[:], tokens: lexer::Token[:], options: config::Opt
     let protected = protected_lines(tokens, lines.len);
     let long_literals = long_literal_lines(tokens, lines.len, options.max_line_length);
     var state = LineState {
-        depth: nesting(),
+        nesting: formatter::Indentation {},
         token_index: 0,
         line_number: 1
     };
@@ -69,11 +57,20 @@ fn lint_lines(source: const u8[:], tokens: lexer::Token[:], options: config::Opt
             && !protected[i] && !long_literals[i] {
             add(issues, i + 1, options.max_line_length + 1, 6);
         }
+        let expected, continued = expected_line_indent(tokens, state);
         if options.lint_indentation && trim(line).len > 0 && !protected[i] {
-            check_indent(line, tokens, state, options, issues);
+            check_indent(line, expected, state.line_number, options, issues);
         }
         while state.token_index < tokens.len && tokens[state.token_index].line == state.line_number {
-            advance_nesting(state.depth, tokens[state.token_index], false);
+            let token = tokens[state.token_index];
+            if token.kind == lexer::PUNCTUATION {
+                var closing = expected;
+                if continued && token.text == "{" {
+                    let context = formatter::block_context(tokens, state.token_index);
+                    closing = formatter::closing_block_indent(state.nesting, context, expected, continued);
+                }
+                formatter::advance_indentation(state.nesting, token.text[0], expected, closing);
+            }
             state.token_index += 1;
         }
     }

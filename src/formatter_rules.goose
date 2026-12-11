@@ -6,6 +6,62 @@ import lexer;
 let BLOCK_STATEMENT: i32 = 1;
 let BLOCK_LAYOUT: i32 = 2;
 
+struct Indentation {
+    delimiters: u8[256] = [0; 256],
+    opening_indents: i64[256] = [0; 256],
+    closing_indents: i64[256] = [0; 256],
+    count: i64 = 0,
+}
+
+fn opening_delimiter(close: u8) -> u8 {
+    if close == '}' { return '{'; }
+    if close == ')' { return '('; }
+    if close == ']' { return '['; }
+    return 0;
+}
+
+fn advance_indentation(state: Indentation&, delimiter: u8, line_indent: i64, closing_indent: i64 = -1) {
+    if delimiter == '{' || delimiter == '(' || delimiter == '[' {
+        if state.count < state.delimiters.len {
+            state.delimiters[state.count] = delimiter;
+            state.opening_indents[state.count] = line_indent;
+            state.closing_indents[state.count] = if closing_indent >= 0 { closing_indent } else { line_indent };
+            state.count += 1;
+        }
+    } else if state.count > 0 && opening_delimiter(delimiter) == state.delimiters[state.count - 1] {
+        state.count -= 1;
+    }
+}
+
+fn indent_level(state: Indentation&, first: u8, extra: bool) -> i64 {
+    var index = state.count - 1;
+    if index >= 0 && opening_delimiter(first) == state.delimiters[index] {
+        if first == '}' {
+            return state.closing_indents[index];
+        }
+        index -= 1;
+    }
+    var base: i64 = 0;
+    var continuation = extra;
+    while index >= 0 {
+        if state.delimiters[index] == '{' {
+            base = state.opening_indents[index] + 1;
+            break;
+        }
+        continuation = true;
+        index -= 1;
+    }
+    return base + (if continuation { 1 } else { 0 });
+}
+
+fn closing_block_indent(state: Indentation&, context: i32, line_indent: i64, continued: bool) -> i64 {
+    if continued && context == BLOCK_STATEMENT {
+        let statement_indent = indent_level(state, '{', false);
+        if statement_indent < line_indent { return statement_indent; }
+    }
+    return line_indent;
+}
+
 fn previous_significant(tokens: lexer::Token[:], index: i64) -> i64 {
     var i = index - 1;
     while i >= 0 && (tokens[i].kind == lexer::NEWLINE || tokens[i].kind == lexer::COMMENT) {
