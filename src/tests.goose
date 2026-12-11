@@ -115,6 +115,11 @@ fn test_references_and_angles() {
     expect_format("type Int2=Vec2<i32>;", "type Int2 = Vec2<i32>;\n");
     expect_format("type Int2 = Vec2 < i32 >;", "type Int2 = Vec2<i32>;\n");
     expect_fragment("struct Box{v:Vec2<f32>}", "v: Vec2<f32>\n");
+    expect_format("struct Index{objects:Map<u64,ObjectEntry>,nested:Box<Map<u64,ObjectEntry>>,count:i64}",
+        "struct Index {\n    objects: Map<u64, ObjectEntry>,\n    nested: Box<Map<u64, ObjectEntry>>,\n    count: i64\n}\n");
+    expect_fragment("struct Index{objects:Map<u64,\nObjectEntry>}", "u64,\n    ObjectEntry>");
+    expect_fragment("struct Index{objects:Map<u64, // key type\nObjectEntry>}", "u64, // key type\n");
+    expect_fragment("fn f(){match n {A => a < b, B => x >> 2,}}", "A => a < b,\n        B => x >> 2,");
     expect_fragment("fn f(a:Vec<i32>[:],b:const u8[:][>..]){}", "a: Vec<i32>[:], b: const u8[:][>..]");
     expect_rule("fn f() {\n    for &x in xs {\n        use(&x, xs[^2..]);\n    }\n}\n", 2, 0);
     expect_rule("type Ref = Node&<u32 in pool>?;\n", 2, 0);
@@ -144,6 +149,8 @@ fn test_imports() {
     expect_format("// header\nnamespace demo; // ns\n\n// local\nimport z; // z\n// standard\nimport std; // std\n",
         "// header\nnamespace demo; // ns\n\n// standard\nimport std; // std\n\n// local\nimport z; // z\n");
     expect_format("fn f(){}\nimport z;\nimport binary;\n", "import binary;\n\nimport z;\n\nfn f() {\n}\n");
+    expect_format("import .net.codec;\nimport.client;\nimport a.b;\nimport std;\n",
+        "import std;\n\nimport .client;\nimport .net.codec;\nimport a.b;\n");
     expect_rule("namespace demo;\n\nimport binary;\nimport std;\n\nimport a.b;\nimport a.c;\n", 12, 0);
     expect_rule("import std;\nimport os;\n", 12, 1);
     expect_rule("import std;\nimport std;\n", 12, 1);
@@ -155,6 +162,8 @@ fn test_imports() {
 }
 
 fn test_parens_and_constants() {
+    expect_format("fn f(b:u8)->bool{guard(b & 0xC0)==0x80 else{return false;}\ntrue}",
+        "fn f(b: u8) -> bool {\n    guard (b & 0xC0) == 0x80 else {\n        return false;\n    }\n    true\n}\n");
     expect_rule("fn f(){if(x){}while(x){}for(x in xs){}guard(x)else{}match(x){}return(x);}\n", 13, 6);
     expect_rule("fn f(){if (x) && y {}while ready(x) {}return (x) + y;}\n", 13, 0);
     expect_rule("const bad_name = 1;\nconst GOOD_NAME: i32 = 2;\n", 16, 1);
