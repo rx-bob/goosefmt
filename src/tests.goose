@@ -107,6 +107,11 @@ fn test_references_and_angles() {
     expect_format("type Int2=Vec2<i32>;", "type Int2 = Vec2<i32>;\n");
     expect_format("type Int2 = Vec2 < i32 >;", "type Int2 = Vec2<i32>;\n");
     expect_fragment("struct Box{v:Vec2<f32>}", "v: Vec2<f32>\n");
+    expect_format("struct Index{objects:Map<u64,ObjectEntry>,nested:Box<Map<u64,ObjectEntry>>,count:i64}",
+        "struct Index {\n    objects: Map<u64, ObjectEntry>,\n    nested: Box<Map<u64, ObjectEntry>>,\n    count: i64\n}\n");
+    expect_fragment("struct Index{objects:Map<u64,\nObjectEntry>}", "u64,\n    ObjectEntry>");
+    expect_fragment("struct Index{objects:Map<u64, // key type\nObjectEntry>}", "u64, // key type\n");
+    expect_fragment("fn f(){match n {A => a < b, B => x >> 2,}}", "A => a < b,\n        B => x >> 2,");
     expect_fragment("fn f(a:Vec<i32>[:],b:const u8[:][>..]){}", "a: Vec<i32>[:], b: const u8[:][>..]");
     expect_rule("fn f() {\n    for &x in xs {\n        use(&x, xs[^2..]);\n    }\n}\n", 2, 0);
     expect_rule("type Ref = Node&<u32 in pool>?;\n", 2, 0);

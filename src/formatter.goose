@@ -16,6 +16,8 @@ struct Writer {
     previous_index: i64,
     source_newlines: i64,
     square_depth: i64,
+    generic_end: i64,
+    generic_delimiter_count: i64,
     delimiter_count: i64,
     delimiters: u8[256],
     block_contexts: i32[256],
@@ -32,6 +34,8 @@ fn writer(config: FormatConfig) -> Writer {
         previous_index: -1,
         source_newlines: 0,
         square_depth: 0,
+        generic_end: -1,
+        generic_delimiter_count: 0,
         delimiter_count: 0,
         delimiters: [0; 256],
         block_contexts: [0; 256],
@@ -150,6 +154,10 @@ fn function_declaration_breaks(tokens: lexer::Token[:]) -> bool[>..] {
     return function_declaration_breaks_all(tokens);
 }
 
+fn in_generic_arguments(w: Writer&, index: i64) -> bool {
+    return index < w.generic_end && w.delimiter_count == w.generic_delimiter_count;
+}
+
 fn write_source_newline(w: Writer&, tokens: lexer::Token[:], i: i64) {
     let token = tokens[i];
     if token.kind == lexer::NEWLINE {
@@ -251,7 +259,7 @@ fn write_separator(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
         let top = w.delimiter_count - 1;
         let in_layout_block = top >= 0 && w.delimiters[top] == '{'
             && w.block_contexts[top] == BLOCK_LAYOUT;
-        if in_layout_block && !has_trailing_comment(tokens, i) {
+        if in_layout_block && !in_generic_arguments(w, i) && !has_trailing_comment(tokens, i) {
             newline(w);
         } else {
             space(w);
@@ -297,6 +305,10 @@ fn write_token(w: Writer&, tokens: lexer::Token[:], i: i64, marks: bool[:]) {
         return;
     }
     if marks[i] {
+        if token.text == "<" && i > w.generic_end {
+            w.generic_end = generic_close(tokens, i);
+            w.generic_delimiter_count = w.delimiter_count;
+        }
         if needs_space(tokens, w.previous_index, i, marks) {
             space(w);
         }
