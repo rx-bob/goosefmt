@@ -81,6 +81,8 @@ fn visit_file(
         let format_options = formatter::FormatConfig {
             indent_width: options.indent_width,
             final_newline: options.final_newline,
+            compact_empty_blocks: options.compact_empty_blocks,
+            preserve_single_item_blocks: options.preserve_single_item_blocks,
         };
         let formatted = formatter::format_source(source, format_options);
         if formatted != source {
@@ -116,6 +118,8 @@ fn run_stdin(action: const u8[:], check_only: bool, options: config::Options) ->
         let format_options = formatter::FormatConfig {
             indent_width: options.indent_width,
             final_newline: options.final_newline,
+            compact_empty_blocks: options.compact_empty_blocks,
+            preserve_single_item_blocks: options.preserve_single_item_blocks,
         };
         let formatted = formatter::format_source(source, format_options);
         if action == "format" && !check_only {

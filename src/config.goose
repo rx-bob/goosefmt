@@ -12,6 +12,8 @@ struct Options {
     max_function_returns: i64,
     max_function_lines: i64,
     final_newline: bool,
+    compact_empty_blocks: bool = false,
+    preserve_single_item_blocks: bool = false,
     lint_indentation: bool,
     lint_spacing: bool,
     lint_statement_lines: bool,
@@ -109,6 +111,14 @@ fn set_boolean(options: Options&, section: const u8[:], key: const u8[:], value:
     }
     if section == "format" && key == "final_newline" {
         options.final_newline = enabled;
+        return "";
+    }
+    if section == "format" && key == "compact_empty_blocks" {
+        options.compact_empty_blocks = enabled;
+        return "";
+    }
+    if section == "format" && key == "preserve_single_item_blocks" {
+        options.preserve_single_item_blocks = enabled;
         return "";
     }
     if section != "lint" {

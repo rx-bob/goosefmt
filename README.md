@@ -33,6 +33,8 @@ another file. The supported settings are:
 [format]
 indent_width = 4
 final_newline = true
+compact_empty_blocks = false
+preserve_single_item_blocks = false
 
 [lint]
 max_line_length = 120
@@ -89,8 +91,13 @@ and `coro` as function modifiers, keeps `yield`/`resume` clauses and `yield e as
 handles `linear` types and `const assert` statements.
 
 The formatter tokenizes Goose comments, strings, raw strings, and nested block comments before
-changing whitespace. It expands blocks and statement separators vertically, uses four-space
-indentation by default, and preserves literal contents.
+changing whitespace. It expands blocks and statement separators vertically by default, uses
+four-space indentation, and preserves literal contents.
+
+Set `compact_empty_blocks = true` to write empty brace pairs as `{}`. Set
+`preserve_single_item_blocks = true` to keep a code block with one statement or expression on
+one line when it is already written that way. This setting preserves line breaks in multiline
+bodies. Both settings default to `false` and can be enabled independently.
 
 `G014` counts physical lines from the opening body brace through the closing brace, including
 comments and blank lines. `G017` is a local, syntax-based warning: it tracks direct pool-result

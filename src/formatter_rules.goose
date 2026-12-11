@@ -5,6 +5,7 @@ import lexer;
 
 let BLOCK_STATEMENT: i32 = 1;
 let BLOCK_LAYOUT: i32 = 2;
+let BLOCK_INLINE: i32 = 3;
 
 struct Indentation {
     delimiters: u8[256] = [0; 256],
