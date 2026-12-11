@@ -268,6 +268,9 @@ fn write_separator(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
     }
 
     if token.text == "." || token.text == "::" {
+        if token.text == "." && w.previous_index >= 0 && tokens[w.previous_index].text == "import" {
+            space(w);
+        }
         write_raw(w, token.text);
         return true;
     }

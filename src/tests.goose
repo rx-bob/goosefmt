@@ -136,6 +136,8 @@ fn test_imports() {
     expect_format("// header\nnamespace demo; // ns\n\n// local\nimport z; // z\n// standard\nimport std; // std\n",
         "// header\nnamespace demo; // ns\n\n// standard\nimport std; // std\n\n// local\nimport z; // z\n");
     expect_format("fn f(){}\nimport z;\nimport binary;\n", "import binary;\n\nimport z;\n\nfn f() {\n}\n");
+    expect_format("import .net.codec;\nimport.client;\nimport a.b;\nimport std;\n",
+        "import std;\n\nimport .client;\nimport .net.codec;\nimport a.b;\n");
     expect_rule("namespace demo;\n\nimport binary;\nimport std;\n\nimport a.b;\nimport a.c;\n", 12, 0);
     expect_rule("import std;\nimport os;\n", 12, 1);
     expect_rule("import std;\nimport std;\n", 12, 1);
