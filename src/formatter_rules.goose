@@ -197,6 +197,36 @@ fn is_unary_context(tokens: lexer::Token[:], index: i64) -> bool {
         || previous.text == "return" || previous.text == "in";
 }
 
+fn find_loop_binding_comma(tokens: lexer::Token[:], keyword: i64, generic: bool[:]) -> i64 {
+    var binding = next_significant(tokens, keyword + 1);
+    if binding < tokens.len && tokens[binding].text == "&" {
+        binding = next_significant(tokens, binding + 1);
+    }
+    if binding >= tokens.len || tokens[binding].kind != lexer::IDENT {
+        return -1;
+    }
+    var index = next_significant(tokens, binding + 1);
+    if index < tokens.len && tokens[index].text == ":" {
+        index = next_significant(tokens, index + 1);
+        var depth: i64 = 0;
+        while index < tokens.len {
+            let text = tokens[index].text;
+            if text == "<" && generic[index] {
+                index = generic_close(tokens, index);
+            } else if text == "(" || text == "[" {
+                depth += 1;
+            } else if text == ")" || text == "]" {
+                if depth == 0 { return -1; }
+                depth -= 1;
+            } else if depth == 0 && (text == "," || text == "in" || text == "{" || text == "}" || text == ";") {
+                break;
+            }
+            index = next_significant(tokens, index + 1);
+        }
+    }
+    return if index < tokens.len && tokens[index].text == "," { index } else { -1 };
+}
+
 fn block_context(tokens: lexer::Token[:], open_index: i64) -> i32 {
     var nested_braces: i64 = 0;
     var parens: i64 = 0;

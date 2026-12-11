@@ -97,6 +97,14 @@ fn test_statement_blocks() {
     expect_fragment("fn f(){match p {A=>1,B=>2,}}", "        A => 1,\n        B => 2,");
 }
 
+fn test_loop_bindings() {
+    expect_format("fn f(){match n{0=>for &client,i in srv.clients{use(&client,i);},_=>0}}",
+        "fn f() {\n    match n {\n        0 => for &client, i in srv.clients {\n            use(&client, i);\n        },\n        _ => 0\n    }\n}\n");
+    expect_fragment("fn f(){match n{0=>for &client:Client,i:u8 in srv.clients{}}}",
+        "0 => for &client: Client, i: u8 in srv.clients {");
+    expect_fragment("fn f(){for &client,\ni in srv.clients{use(&client,i);}}", "for &client,\n    i in srv.clients");
+}
+
 fn test_references_and_angles() {
     expect_fragment("fn f(){for & x in xs {use(& d.slots[i].val);}}", "for &x in xs {");
     expect_fragment("fn f(){use(& d.slots[i].val);}", "use(&d.slots[i].val);");
@@ -332,6 +340,7 @@ fn test_corpus_file(path: const u8[:]) {
 
 fn main() {
     test_statement_blocks();
+    test_loop_bindings();
     test_references_and_angles();
     test_modifiers();
     test_imports();

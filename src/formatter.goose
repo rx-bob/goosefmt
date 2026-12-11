@@ -18,6 +18,7 @@ struct Writer {
     square_depth: i64,
     generic_end: i64,
     generic_delimiter_count: i64,
+    loop_binding_comma: i64,
     delimiter_count: i64,
     delimiters: u8[256],
     block_contexts: i32[256],
@@ -36,6 +37,7 @@ fn writer(config: FormatConfig) -> Writer {
         square_depth: 0,
         generic_end: -1,
         generic_delimiter_count: 0,
+        loop_binding_comma: -1,
         delimiter_count: 0,
         delimiters: [0; 256],
         block_contexts: [0; 256],
@@ -259,7 +261,8 @@ fn write_separator(w: Writer&, tokens: lexer::Token[:], i: i64) -> bool {
         let top = w.delimiter_count - 1;
         let in_layout_block = top >= 0 && w.delimiters[top] == '{'
             && w.block_contexts[top] == BLOCK_LAYOUT;
-        if in_layout_block && !in_generic_arguments(w, i) && !has_trailing_comment(tokens, i) {
+        if in_layout_block && !in_generic_arguments(w, i) && i != w.loop_binding_comma
+            && !has_trailing_comment(tokens, i) {
             newline(w);
         } else {
             space(w);
@@ -296,6 +299,9 @@ fn write_token(w: Writer&, tokens: lexer::Token[:], i: i64, marks: bool[:]) {
             newline(w);
         }
         return;
+    }
+    if token.text == "for" {
+        w.loop_binding_comma = find_loop_binding_comma(tokens, i, marks);
     }
     if !w.line_start && w.previous_index >= 0 && requires_token_gap(tokens, w.previous_index, i) {
         space(w);
