@@ -149,6 +149,8 @@ fn test_imports() {
 }
 
 fn test_parens_and_constants() {
+    expect_format("fn f(b:u8)->bool{guard(b & 0xC0)==0x80 else{return false;}\ntrue}",
+        "fn f(b: u8) -> bool {\n    guard (b & 0xC0) == 0x80 else {\n        return false;\n    }\n    true\n}\n");
     expect_rule("fn f(){if(x){}while(x){}for(x in xs){}guard(x)else{}match(x){}return(x);}\n", 13, 6);
     expect_rule("fn f(){if (x) && y {}while ready(x) {}return (x) + y;}\n", 13, 0);
     expect_rule("const bad_name = 1;\nconst GOOD_NAME: i32 = 2;\n", 16, 1);
